@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>会话导出</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>会话导出</h1>
+        <p id="site">正在连接页面…</p>
+      </div>
+      <button id="refresh" type="button">刷新</button>
+    </header>
+
+    <div class="tools">
+      <input id="search" type="search" placeholder="搜索标题" />
+      <div class="formats" role="radiogroup" aria-label="导出格式">
+        <label><input type="radio" name="format" value="markdown" checked /> Markdown</label>
+        <label><input type="radio" name="format" value="json" /> JSON</label>
+        <label><input type="radio" name="format" value="pdf" /> PDF</label>
+        <label><input type="radio" name="format" value="both" /> 两者</label>
+      </div>
+      <label class="skip"><input id="skip" type="checkbox" checked /> 跳过已经导出且没有更新的会话</label>
+    </div>
+
+    <div class="actions">
+      <button id="current" type="button">导出当前</button>
+      <button id="selected" type="button">导出选中</button>
+      <button id="all" type="button" class="primary">全部导出</button>
+    </div>
+
+    <p id="progress" class="progress" aria-live="polite"></p>
+    <p id="error" class="error" hidden></p>
+
+    <div class="select-row">
+      <label><input id="select-all" type="checkbox" /> 全选</label>
+      <span id="count"></span>
+    </div>
+    <div id="list" class="list"></div>
+    <p id="cap" class="cap" hidden></p>
+    <ul id="warnings" class="warnings"></ul>
+    <footer>文件只下载到这台电脑，不会发到别的服务器。</footer>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
