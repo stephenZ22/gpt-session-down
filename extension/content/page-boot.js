@@ -1,6 +1,11 @@
 (() => {
   const runtime = globalThis.chrome?.runtime || globalThis.browser?.runtime;
-  if (!runtime?.getURL || globalThis.__gptSessionDownBoot) return;
+  const parent = document.documentElement || document.head;
+  if (!runtime?.getURL || !parent || globalThis.__gptSessionDownBoot) return;
   globalThis.__gptSessionDownBoot = true;
-  import(runtime.getURL("content/page-fetch.js")).catch(() => {});
+  const script = document.createElement("script");
+  script.type = "module";
+  script.src = runtime.getURL("content/page-fetch.js");
+  script.onerror = () => script.remove();
+  parent.append(script);
 })();

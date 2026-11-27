@@ -101,6 +101,19 @@ test("html keeps markdown tables, code, and safe links", () => {
   assert.doesNotMatch(html, /javascript:|file-service|<script>/);
 });
 
+test("an https image loads in place and keeps a caption plus the address", () => {
+  const html = page([{
+    role: "assistant",
+    content: "![架构图](https://example.com/arch.png)\n\n![坏图](javascript:alert(1))",
+  }]);
+  assert.match(html, /<figure class="remote-figure"><img alt="架构图" src="https:\/\/example.com\/arch.png" onerror="this\.closest\('figure'\)\.classList\.add\('failed'\)">/);
+  assert.match(html, /<figcaption class="fallback"><span class="figure">架构图<\/span><a href="https:\/\/example.com\/arch.png">https:\/\/example.com\/arch.png<\/a><\/figcaption>/);
+  assert.match(html, /\.remote-figure \.fallback \{ display: none; \}/);
+  assert.match(html, /\.remote-figure\.failed img \{ display: none; \}/);
+  assert.match(html, /class="figure">坏图</);
+  assert.doesNotMatch(html, /javascript:/);
+});
+
 test("a data image is embedded and a quiz keeps every branch", () => {
   const png = "data:image/png;base64,aaaa";
   const html = page([{

@@ -97,7 +97,11 @@ async function attach() {
     world: "MAIN",
     func: async (url) => {
       if (globalThis.__gptSessionDownHook) return;
-      await import(url);
+      try {
+        await import(url);
+      } catch {
+        // The page hook is optional. Requests can still use the isolated session.
+      }
     },
     args: [chrome.runtime.getURL("content/page-fetch.js")],
   }).catch(() => {

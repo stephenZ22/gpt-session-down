@@ -23,9 +23,10 @@ test("safari manifest loads the page hook as a classic script", () => {
   assert.ok(listed.includes("content/page-boot.js"));
   assert.equal(listed.includes("content/page-fetch.js"), false);
   assert.equal(safari.content_scripts.some((script) => script.world || script.type), false);
-  assert.equal(manifest.content_scripts.some((script) => script.js?.includes("content/page-fetch.js") && script.type === "module"), true);
+  assert.equal(manifest.content_scripts.some((script) => script.js?.includes("content/page-fetch.js")), false);
   assert.doesNotMatch(boot, /^\s*import\s/m);
-  assert.match(boot, /import\(runtime\.getURL\("content\/page-fetch\.js"\)\)/);
+  assert.match(boot, /script\.type = "module"/);
+  assert.match(boot, /content\/page-fetch\.js/);
 });
 
 test("safari project points at the classic manifest", () => {

@@ -22,7 +22,11 @@ test("the popup can inject a classic listener into an already open tab", () => {
   assert.ok(resources.includes("content/bridge.js"));
   assert.ok(resources.includes("content/page-fetch.js"));
   assert.equal(manifest.background.service_worker, "background.js");
+  assert.equal(manifest.content_scripts.some((script) => script.js?.includes("content/page-fetch.js")), false);
   assert.doesNotMatch(background, /^\s*import\s/m);
   assert.match(background, /chrome\.runtime\.onInstalled\.addListener/);
+  assert.match(background, /chrome\.tabs\.onUpdated\.addListener/);
+  assert.match(background, /await import\(url\)/);
   assert.match(background, /content\/listen\.js/);
+  assert.match(background, /content\/page-fetch\.js/);
 });

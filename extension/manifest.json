@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "会话导出",
-  "version": "0.3.13",
+  "version": "0.3.15",
   "description": "把 ChatGPT、Gemini 和 DeepSeek 网页版会话导出为 Markdown、JSON、PDF 或 HTML。文件只保存在本机。",
   "minimum_chrome_version": "120",
   "background": {
@@ -40,18 +40,6 @@
     "https://chat.deepseek.com/*"
   ],
   "content_scripts": [
-    {
-      "matches": [
-        "https://chatgpt.com/*",
-        "https://chat.openai.com/*",
-        "https://gemini.google.com/*",
-        "https://chat.deepseek.com/*"
-      ],
-      "js": ["content/page-fetch.js"],
-      "run_at": "document_start",
-      "world": "MAIN",
-      "type": "module"
-    },
     {
       "matches": [
         "https://chatgpt.com/*",

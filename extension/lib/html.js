@@ -67,6 +67,10 @@ th, td { border: 1px solid #e4ddd0; padding: 6px 8px; text-align: left; vertical
 th { background: #e8efea; }
 img { max-width: 100%; height: auto; }
 figure { margin: 12px 0; }
+.remote-figure .fallback { display: none; }
+.remote-figure.failed img { display: none; }
+.remote-figure.failed .fallback { display: block; }
+.remote-figure .fallback a { display: block; overflow-wrap: anywhere; }
 .card, .branch, ul.options li {
   background: #fff;
   border: 1px solid #e4ddd0;
@@ -231,7 +235,8 @@ function imageHtml(alt, src) {
   const label = String(alt || "").trim() || "图片";
   if (!href) return `<span class="figure">${esc(label)}</span>`;
   if (href.startsWith("data:")) return `<img alt="${esc(label)}" src="${esc(href)}">`;
-  return `<figure><img alt="${esc(label)}" src="${esc(href)}"><figcaption>${esc(label)}</figcaption></figure>`;
+  const caption = `<span class="figure">${esc(label)}</span><a href="${esc(href)}">${esc(href)}</a>`;
+  return `<figure class="remote-figure"><img alt="${esc(label)}" src="${esc(href)}" onerror="this.closest('figure').classList.add('failed')"><figcaption class="fallback">${caption}</figcaption></figure>`;
 }
 
 function paragraphHtml(text) {
