@@ -77,7 +77,12 @@ figure { margin: 12px 0; }
   border-radius: 16px;
 }
 .center { text-align: center; }
-.stack { margin: 8px 0; }
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
@@ -86,9 +91,22 @@ figure { margin: 12px 0; }
 }
 .cell { min-width: 0; }
 .cell > .card, .cell > .stack { height: 100%; margin: 0; }
-.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin: 8px 0; }
-.row > * { flex: 1 1 180px; min-width: 0; }
+.row {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 8px 0;
+}
+.row > * { min-width: 0; }
+.row > .stack,
+.row > .card { flex: 1 1 12rem; }
+.row > .figure { flex: 0 1 auto; margin: 0; }
 .row > .aside { flex: 0 0 auto; }
+.row.align-center { align-items: center; }
+.row.align-end { align-items: flex-end; }
+.row.align-stretch { align-items: stretch; }
+.stack > .row { margin: 0; }
 .arrow { margin: 4px 0; color: #6f6a60; text-align: center; font-size: 20px; line-height: 1; }
 .badge {
   display: inline-block;
@@ -367,6 +385,41 @@ function renderInlineNodes(nodes) {
   return out.trim();
 }
 
+function cssLength(value) {
+  const text = String(value || "").trim();
+  return /^\d+(?:\.\d+)?(?:px|rem|em|%)$/.test(text) ? text : "";
+}
+
+function gapPx(value) {
+  const n = Number(String(value ?? "").trim());
+  if (!Number.isFinite(n) || n < 0) return "";
+  return String(Math.min(48, Math.round(n * 4)));
+}
+
+function styleAttr(styles) {
+  const items = styles.filter(Boolean);
+  return items.length ? ` style="${items.join(";")}"` : "";
+}
+
+function flexStyles(el) {
+  const styles = [];
+  const gap = gapPx(el.attrs.gap);
+  if (gap) styles.push(`gap:${gap}px`);
+  const flex = String(el.attrs.flex ?? "").trim();
+  if (/^\d+(?:\.\d+)?$/.test(flex)) styles.push(`flex:${flex} 1 auto`);
+  const maxWidth = cssLength(el.attrs.maxWidth);
+  if (maxWidth) styles.push(`max-width:${maxWidth}`);
+  return styles;
+}
+
+const ROW_ALIGN = {
+  start: "flex-start",
+  center: "center",
+  end: "flex-end",
+  stretch: "stretch",
+  baseline: "baseline",
+};
+
 function arrowHtml(name) {
   const glyph = ARROWS[name];
   return glyph ? `<div class="arrow">${glyph}</div>` : "";
@@ -423,7 +476,9 @@ function renderElement(el, ctx) {
       return "";
     case "AsyncImage": {
       const query = String(el.attrs.query || "").trim();
-      return `<p class="figure">${esc(query ? `图片：${query}` : "图片")}</p>`;
+      const width = cssLength(el.attrs.maxWidth);
+      const styles = width ? [`flex:0 0 ${width}`, `width:${width}`, `max-width:${width}`] : [];
+      return `<p class="figure"${styleAttr(styles)}>${esc(query ? `图片：${query}` : "图片")}</p>`;
     }
     case "Entity":
       return `<p>${esc(el.attrs.value || el.attrs.category || "")}</p>`;
@@ -475,8 +530,15 @@ function renderElement(el, ctx) {
       )).join("");
       return cells ? `<div class="grid" style="--cols:${cols}">${cells}</div>` : "";
     }
+    case "row": {
+      if (isArrowOnly(el)) return arrowHtml(el.children.find((node) => node.type === "el")?.attrs.name);
+      const inner = renderNodes(el.children, ctx).trim();
+      if (!inner) return "";
+      const alignName = ROW_ALIGN[el.attrs.align] ? el.attrs.align : "start";
+      const styles = [`align-items:${ROW_ALIGN[alignName]}`, ...flexStyles(el)];
+      return `<div class="row align-${alignName}"${styleAttr(styles)}>${inner}</div>`;
+    }
     case "box":
-    case "row":
     case "grid-item": {
       if (isArrowOnly(el)) return arrowHtml(el.children.find((node) => node.type === "el")?.attrs.name);
       const inner = renderNodes(el.children, ctx).trim();
@@ -484,11 +546,10 @@ function renderElement(el, ctx) {
       if (el.name === "grid-item") return inner;
       const card = el.attrs.border != null || el.attrs.background || el.attrs.radius;
       const classes = [
-        el.name === "row" ? "row" : (card ? "card" : "stack"),
+        card ? "card" : "stack",
         el.attrs.align === "center" ? "center" : "",
-        el.attrs.size || el.attrs.justify === "center" ? "aside" : "",
       ].filter(Boolean);
-      return `<div class="${classes.join(" ")}">${inner}</div>`;
+      return `<div class="${classes.join(" ")}"${styleAttr(flexStyles(el))}>${inner}</div>`;
     }
     default:
       return renderNodes(el.children || [], ctx);

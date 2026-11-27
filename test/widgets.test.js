@@ -62,6 +62,27 @@ test("folder rows, numbered steps, and badges keep their text", () => {
   assert.doesNotMatch(markdown, /<(row|icon|list|list-item|badge)\b/);
 });
 
+test("an unquoted row stays a side-by-side caption and does not leak the tag", () => {
+  const markdown = flattenChatWidgets(`
+<box gap={3}>
+  <row align=start gap={3}>
+    <AsyncImage query="Docker bridge network architecture diagram docker0 containers" aspectRatio="5:4" maxWidth="112px"/>
+    <box flex="1" gap={1}>
+      **Bridge**
+
+      默认网络模式。容器拥有独立 IP，通过 Linux Bridge 与其他容器、宿主机通信。
+      <badge color="success">重点掌握</badge>
+    </box>
+  </row>
+</box>
+`);
+  assert.match(markdown, /图片：Docker bridge network architecture diagram docker0 containers/);
+  assert.match(markdown, /\*\*Bridge\*\*/);
+  assert.match(markdown, /默认网络模式/);
+  assert.match(markdown, /\*\*重点掌握\*\*/);
+  assert.doesNotMatch(markdown, /<\/?row\b|align=start/);
+});
+
 test("quizzes keep every branch and the button label, and drop the script", () => {
   const markdown = flattenChatWidgets(`
 {@body const [scope,setScope] = DIL.useState("workflow")}

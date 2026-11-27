@@ -145,7 +145,10 @@ function parseOpenTag(src, i) {
       j = balanced.end;
       continue;
     }
-    return null;
+    const bare = /^[^\s"'=<>`{}]+/.exec(src.slice(j));
+    if (!bare) return null;
+    attrs[key] = bare[0];
+    j += bare[0].length;
   }
   return null;
 }

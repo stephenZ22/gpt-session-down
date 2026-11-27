@@ -48,6 +48,30 @@ test("html export draws cards and escapes the page", () => {
   assert.doesNotMatch(html, /<script|GenUI|onClick|onclick/i);
 });
 
+test("a row keeps the thumbnail narrow and the note beside it", () => {
+  const html = page([{
+    role: "assistant",
+    content: `
+<box gap={3}>
+  <row align=start gap={3}>
+    <AsyncImage query="Docker bridge" aspectRatio="5:4" maxWidth="112px"/>
+    <box flex="1" gap={1}>
+      **Bridge**
+
+      默认网络模式。
+      <badge color="success">重点掌握</badge>
+    </box>
+  </row>
+</box>
+`,
+  }]);
+  assert.match(html, /<div class="row align-start" style="align-items:flex-start;gap:12px">/);
+  assert.match(html, /<p class="figure" style="flex:0 0 112px;width:112px;max-width:112px">图片：Docker bridge<\/p>/);
+  assert.match(html, /<div class="stack" style="gap:4px;flex:1 1 auto">/);
+  assert.match(html, /重点掌握/);
+  assert.doesNotMatch(html, /<row|align=start|maxWidth/);
+});
+
 test("html keeps markdown tables, code, and safe links", () => {
   const html = page([
     { role: "assistant", content: `## 对照
