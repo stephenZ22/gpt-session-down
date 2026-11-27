@@ -1,6 +1,6 @@
 import { chatGptUrl, conversationIdFromPath as chatGptId, createChatGptClient } from "../lib/chatgpt.js";
 import { conversationIdFromPath as deepseekId, createDeepseekClient, deepseekUrl } from "../lib/deepseek.js";
-import { buildDownload } from "../lib/export.js";
+import { buildDownload, normalizeFormats } from "../lib/export.js";
 import { buildTranscript, cleanDocTitle } from "../lib/format.js";
 import { conversationIdFromPath as geminiId, createGeminiClient, geminiUrl } from "../lib/gemini.js";
 import { delay } from "../lib/http.js";
@@ -377,7 +377,7 @@ function beginExport(items, format, skipUnchanged) {
         hideToastSoon(2200);
         return;
       }
-      const fontBytes = format === "pdf" ? await loadPdfFont() : null;
+      const fontBytes = format.includes("pdf") ? await loadPdfFont() : null;
       const files = await buildDownload(site(), transcripts, format, errors, new Date(), fontBytes);
       for (const file of files) downloadFile(file);
       state.filename = files.map((file) => file.filename).join("、");
@@ -414,7 +414,7 @@ async function matchedSeenIds() {
     .map((item) => item.id);
 }
 
-async function onMessage(msg) {
+export async function handleMessage(msg) {
   if (!site()) return { ok: false, error: "这个页面不是 ChatGPT、Gemini 或 DeepSeek。" };
   if (!msg || typeof msg.type !== "string") return { ok: false, error: "无法识别的请求。" };
   if (msg.type === "status") return progressBody();
@@ -438,14 +438,8 @@ async function onMessage(msg) {
     if (running) return { ok: false, error: "已经有一个任务在进行" };
     const items = itemsFromMessage(msg);
     if (!items.length) return { ok: false, error: msg.scope === "current" ? "先打开一条会话。" : "没有可导出的会话。" };
-    const format = ["markdown", "json", "pdf", "both"].includes(msg.format) ? msg.format : "markdown";
-    beginExport(items, format, msg.skipUnchanged !== false);
+    beginExport(items, normalizeFormats(msg.formats || msg.format), msg.skipUnchanged !== false);
     return progressBody({ started: true });
   }
   return { ok: false, error: "无法识别的请求。" };
 }
-
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  onMessage(msg).then(sendResponse, (err) => sendResponse({ ok: false, error: err.message || String(err) }));
-  return true;
-});

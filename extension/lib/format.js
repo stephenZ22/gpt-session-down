@@ -1,3 +1,5 @@
+import { flattenChatWidgets } from "./widgets.js";
+
 export function timestampToIso(value) {
   if (value == null || value === "") return null;
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
@@ -86,7 +88,9 @@ export function renderMarkdown(transcript) {
       lines.push(`## ${labels[message.role] || message.role}`, "");
       lastRole = message.role;
     }
-    lines.push(String(message.content || "").trim(), "");
+    let content = String(message.content || "").trim();
+    if (transcript.source === "chatgpt") content = flattenChatWidgets(content, message.widgetState).trim();
+    lines.push(content, "");
   }
   return `${lines.join("\n").trim()}\n`;
 }

@@ -1,5 +1,8 @@
 import { delay } from "./http.js";
 import { buildTranscript, dedupeById, sortByUpdatedDesc, timestampToIso } from "./format.js";
+import { normalizeWidgetState } from "./widgets.js";
+
+const STATE_KEY = /view[_-]?state|widget[_-]?state/i;
 
 const PAGE_SIZE = 28;
 const SKIP_TYPES = new Set([
@@ -70,6 +73,40 @@ function partToText(part) {
   return "";
 }
 
+function unwrapState(value) {
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!text.startsWith("{") && !text.startsWith("[")) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      return null;
+    }
+  }
+  return value;
+}
+
+function collectWidgetState(metadata) {
+  if (!metadata || typeof metadata !== "object") return null;
+  const layers = [];
+  const take = (value) => {
+    const parsed = unwrapState(value);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) layers.push(parsed);
+  };
+  for (const nestName of ["model_dil", "model_dil_v2"]) {
+    const block = unwrapState(metadata[nestName]);
+    if (!block || typeof block !== "object" || Array.isArray(block)) continue;
+    for (const [key, value] of Object.entries(block)) {
+      if (STATE_KEY.test(key)) take(value);
+    }
+  }
+  for (const [key, value] of Object.entries(metadata)) {
+    if (STATE_KEY.test(key)) take(value);
+  }
+  const state = normalizeWidgetState(Object.assign({}, ...layers));
+  return Object.keys(state).length ? state : null;
+}
+
 function imageOnlyMarkdown(content) {
   const parts = Array.isArray(content?.parts) ? content.parts : [];
   return parts.map(partToText).filter((text) => text.startsWith("![")).join("\n");
@@ -132,11 +169,14 @@ export function visibleMessages(conversation) {
     }
     const text = contentToText(message.content);
     if (!text) continue;
-    messages.push({
+    const entry = {
       role,
       content: text,
       createdAt: timestampToIso(message.create_time),
-    });
+    };
+    const widgetState = collectWidgetState(message.metadata);
+    if (widgetState) entry.widgetState = widgetState;
+    messages.push(entry);
   }
   return messages;
 }

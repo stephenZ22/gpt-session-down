@@ -16,11 +16,11 @@
 
     <div class="tools">
       <input id="search" type="search" placeholder="搜索标题" />
-      <div class="formats" role="radiogroup" aria-label="导出格式">
-        <label><input type="radio" name="format" value="markdown" checked /> Markdown</label>
-        <label><input type="radio" name="format" value="json" /> JSON</label>
-        <label><input type="radio" name="format" value="pdf" /> PDF</label>
-        <label><input type="radio" name="format" value="both" /> 两者</label>
+      <div class="formats" role="group" aria-label="导出格式">
+        <label><input type="checkbox" name="format" value="markdown" checked /> Markdown</label>
+        <label><input type="checkbox" name="format" value="json" /> JSON</label>
+        <label><input type="checkbox" name="format" value="pdf" /> PDF</label>
+        <label><input type="checkbox" name="format" value="html" /> HTML</label>
       </div>
       <label class="skip"><input id="skip" type="checkbox" checked /> 跳过已经导出且没有更新的会话</label>
     </div>

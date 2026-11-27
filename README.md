@@ -11,7 +11,7 @@
 1. 打开 `chrome://extensions`（Edge 是 `edge://extensions`）。
 2. 打开右上角的「开发者模式」。
 3. 选「加载已解压的扩展程序」，指向本仓库的 `extension` 目录。
-4. 打开 [chatgpt.com](https://chatgpt.com)、[gemini.google.com](https://gemini.google.com) 或 [chat.deepseek.com](https://chat.deepseek.com) 并登录。如果页面在安装扩展之前就已经开着，先刷新一次。
+4. 打开 [chatgpt.com](https://chatgpt.com)、[gemini.google.com](https://gemini.google.com) 或 [chat.deepseek.com](https://chat.deepseek.com) 并登录。重新加载扩展时，已经打开的这些页面会接上；若弹窗仍提示没接上，再刷新那个标签页。
 
 ## 使用
 
@@ -20,7 +20,7 @@
 - **导出当前**：只保存地址栏里打开的那一条。
 - **导出选中**：勾选列表里的会话。
 - **全部导出**：保存列表里的全部会话。搜索框有内容时，只保存筛选结果。
-- 格式可以是 Markdown、JSON、PDF，或 Markdown 和 JSON 两种都要。多条会话会打成一个 zip，里面有 `index.json`。PDF 按同一份 Markdown 排版：标题、引用、列表、表格和代码各自成块；架构图保留源码并标成架构图；会话里带上图像数据的图片会嵌进 PDF，只有地址的图保留图注。一条会话是单个 PDF，多条仍是 zip。表情符号可能显示成方框。
+- 格式可以勾选 Markdown、JSON、PDF、HTML，能同时选多个。只选一种、而且只导出一条会话时，下载单个文件。选了多种，或者一次导出多条，会打成一个 zip，里面有 `index.json`。PDF 按同一份 Markdown 排版：标题、引用、列表、表格和代码各自成块；架构图保留源码并标成架构图；会话里带上图像数据的图片会嵌进 PDF，只有地址的图保留图注。HTML 是单个文件，用浏览器打开。表情符号在 PDF 里可能显示成方框。
 - 「跳过已经导出且没有更新的会话」默认开着。同一条会话没有新消息时，下次不会重新下载。
 
 长列表只在窗口里画出前 200 条，导出仍会带上全部筛选结果。导出时先留在这个页面。页面右下角会显示进度，可以取消。
@@ -28,6 +28,8 @@
 ## 文件里有什么
 
 Markdown 开头是标题、链接和时间。你的消息在 `## 你` 下面，回复在 `## ChatGPT`、`## Gemini` 或 `## DeepSeek` 下面。PDF 跟这份 Markdown 走，不另做一套纯文本版式。
+
+ChatGPT 回复里的卡片、步骤、选项和按钮是它自己的标签，Markdown 预览认不出来。Markdown 和 PDF 会收成普通的标题、列表、引用和分隔线。HTML 会把这些卡片画成卡片、宫格和步骤，用浏览器打开即可。按钮只留下文字，点不了。代码块会原样放进代码区，目录树和 JSON 的换行、缩进会保留。引用只留下标题。单选和复选会标出当时选中的项。没改过的用模型给出的默认值；页面上改过、并且会话里记下了状态的，用记下的那一项。如果网站没把点击写进会话，导出只能看到默认项。JSON 仍是原来的会话文本；记下的选项状态放在消息的 `widgetState` 里。
 
 JSON 是整理过的会话，不是网页接口的原始树。字段包括 `source`、`id`、`title`、`url`、`messages`。
 
@@ -45,6 +47,9 @@ ChatGPT 的项目会话和归档会话也会尽量列出来。Gemini 和 DeepSee
 
 ```bash
 npm test
+npm run pack
 ```
+
+`npm run pack` 把 `extension` 打成 `dist/gpt-session-down-<版本>.zip`。压缩包里 `manifest.json` 在根上，解压后可以加载，也可以交给 Chrome 网上应用店。
 
 解析、分页、压缩包和登录令牌的拼装都有夹具测试，不需要真的登录。

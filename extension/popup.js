@@ -24,8 +24,22 @@ let status = { phase: "idle", currentId: null };
 let loaded = false;
 let pollTimer = 0;
 
-function formatOf() {
-  return document.querySelector('input[name="format"]:checked')?.value || "markdown";
+const FORMAT_NAMES = ["markdown", "json", "pdf", "html"];
+
+function formatsOf() {
+  const picked = [...document.querySelectorAll('input[name="format"]:checked')].map((input) => input.value);
+  return picked.length ? picked : ["markdown"];
+}
+
+function applyFormats(saved) {
+  let picked = ["markdown"];
+  if (Array.isArray(saved)) picked = saved.filter((item) => FORMAT_NAMES.includes(item));
+  else if (saved === "both") picked = ["markdown", "json"];
+  else if (FORMAT_NAMES.includes(saved)) picked = [saved];
+  if (!picked.length) picked = ["markdown"];
+  for (const input of document.querySelectorAll('input[name="format"]')) {
+    input.checked = picked.includes(input.value);
+  }
 }
 
 function filtered() {
@@ -46,7 +60,7 @@ function busy() {
   return status.phase === "list" || status.phase === "export";
 }
 
-function send(message) {
+function sendOnce(message) {
   return new Promise((resolve, reject) => {
     chrome.tabs.sendMessage(tabId, message, (response) => {
       const err = chrome.runtime.lastError;
@@ -54,6 +68,48 @@ function send(message) {
       else resolve(response);
     });
   });
+}
+
+function disconnected(err) {
+  return /Receiving end does not exist|Could not establish connection/i.test(err?.message || "");
+}
+
+let pageHooked = false;
+
+async function attach() {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ["content/listen.js"],
+    injectImmediately: true,
+  });
+  if (pageHooked) return;
+  pageHooked = true;
+  chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    injectImmediately: true,
+    func: async (url) => {
+      if (globalThis.__gptSessionDownHook) return;
+      await import(url);
+    },
+    args: [chrome.runtime.getURL("content/page-fetch.js")],
+  }).catch(() => {
+    pageHooked = false;
+  });
+}
+
+async function send(message) {
+  try {
+    return await sendOnce(message);
+  } catch (err) {
+    if (!disconnected(err)) throw err;
+    try {
+      await attach();
+    } catch (injectErr) {
+      throw new Error(injectErr?.message || "没能把扩展接到这个页面。");
+    }
+    return await sendOnce(message);
+  }
 }
 
 function formatWhen(value) {
@@ -180,10 +236,10 @@ async function poll() {
     if (next.phase === "list" || next.phase === "export") pollTimer = setTimeout(poll, 400);
     else renderList();
   } catch (err) {
-    status = { ...status, phase: "error", error: "页面还没接上扩展。刷新这个标签页后再点一次图标。" };
+    status = { ...status, phase: "error", error: err?.message || "页面还没接上扩展。刷新这个标签页后再点一次图标。" };
     progressEl.textContent = "";
     errorEl.hidden = false;
-    errorEl.textContent = status.error || err.message;
+    errorEl.textContent = status.error;
     currentBtn.disabled = true;
     selectedBtn.disabled = true;
     allBtn.disabled = true;
@@ -208,7 +264,7 @@ async function startList(force) {
 async function startExport(message) {
   const response = await send({
     type: "export",
-    format: formatOf(),
+    formats: formatsOf(),
     skipUnchanged: skipEl.checked,
     ...message,
   });
@@ -233,12 +289,18 @@ refreshBtn.addEventListener("click", () => startList(true).catch((err) => {
   status.error = err.message;
   renderChrome();
 }));
-currentBtn.addEventListener("click", () => startExport({ scope: "current" }));
-selectedBtn.addEventListener("click", () => startExport({ ids: selectedIds() }));
-allBtn.addEventListener("click", () => startExport({ ids: filtered().map((item) => item.id) }));
+function showSendError(err) {
+  status.error = err.message || String(err);
+  renderChrome();
+}
+
+currentBtn.addEventListener("click", () => startExport({ scope: "current" }).catch(showSendError));
+selectedBtn.addEventListener("click", () => startExport({ ids: selectedIds() }).catch(showSendError));
+allBtn.addEventListener("click", () => startExport({ ids: filtered().map((item) => item.id) }).catch(showSendError));
 for (const input of document.querySelectorAll('input[name="format"], #skip')) {
   input.addEventListener("change", () => {
-    chrome.storage.local.set({ format: formatOf(), skipUnchanged: skipEl.checked });
+    if (input.name === "format" && !document.querySelector('input[name="format"]:checked')) input.checked = true;
+    chrome.storage.local.set({ formats: formatsOf(), skipUnchanged: skipEl.checked });
   });
 }
 
@@ -251,10 +313,8 @@ function supported(url) {
   }
 }
 
-const saved = await chrome.storage.local.get({ format: "markdown", skipUnchanged: true });
-const savedFormat = ["markdown", "json", "pdf", "both"].includes(saved.format) ? saved.format : "markdown";
-const formatInput = document.querySelector(`input[name="format"][value="${savedFormat}"]`);
-if (formatInput) formatInput.checked = true;
+const saved = await chrome.storage.local.get({ format: "markdown", formats: null, skipUnchanged: true });
+applyFormats(saved.formats ?? saved.format);
 skipEl.checked = saved.skipUnchanged !== false;
 
 const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -270,8 +330,8 @@ if (!tab || !supported(tab.url || "")) {
 } else {
   try {
     await startList(false);
-  } catch {
-    status.error = "页面还没接上扩展。刷新这个标签页后再点一次图标。";
+  } catch (err) {
+    status.error = err?.message || "页面还没接上扩展。刷新这个标签页后再点一次图标。";
     errorEl.hidden = false;
     errorEl.textContent = status.error;
     currentBtn.disabled = true;

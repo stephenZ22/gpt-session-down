@@ -74,6 +74,7 @@ input[type="search"] {
   display: flex;
   align-items: center;
   gap: 4px;
+  cursor: pointer;
 }
 
 .actions { margin-top: 12px; }
@@ -107,7 +108,10 @@ input[type="search"] {
   align-items: flex-start;
   padding: 8px;
   border-bottom: 1px solid #f0ebe3;
+  cursor: pointer;
 }
+
+.row:hover { background: #f3efe6; }
 
 .row:last-child { border-bottom: 0; }
 

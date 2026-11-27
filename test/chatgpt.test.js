@@ -95,6 +95,7 @@ test("visible branch drops regenerations, hidden reasoning, and tool noise", () 
     "![图表](file-service://chart)",
     "新回答",
   ]);
+  assert.equal("widgetState" in transcript.messages[0], false);
   assert.equal(transcript.title, "分支测试");
   assert.equal(transcript.url, "https://chatgpt.com/c/conv-1");
 });
@@ -125,6 +126,58 @@ test("without current_node the latest leaf is the branch that gets exported", ()
     },
   });
   assert.deepEqual(transcript.messages.map((message) => message.content), ["问", "新"]);
+});
+
+test("view state is kept and the compiled script is not", () => {
+  const transcript = transcriptFromConversation({
+    id: "conv-state",
+    title: "选项",
+    current_node: "a",
+    mapping: {
+      a: {
+        id: "a",
+        parent: null,
+        children: [],
+        message: {
+          author: { role: "assistant" },
+          create_time: 20,
+          content: { content_type: "text", parts: ["答"] },
+          metadata: {
+            view_state: "{\"body:5\":{\"scope\":\"single\",\"checked\":{\"牛腩\":true}}}",
+            model_dil_v2: { code: "secret-script", view_state: {} },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(transcript.messages[0].widgetState, {
+    scope: "single",
+    checked: { "牛腩": true },
+  });
+  assert.equal(JSON.stringify(transcript.messages[0]).includes("secret-script"), false);
+});
+
+test("view state nested in model_dil is read when the top field is absent", () => {
+  const transcript = transcriptFromConversation({
+    title: "嵌套",
+    current_node: "a",
+    mapping: {
+      a: {
+        id: "a",
+        parent: null,
+        children: [],
+        message: {
+          author: { role: "assistant" },
+          content: { content_type: "text", parts: ["答"] },
+          metadata: {
+            model_dil_v2: JSON.stringify({ code: "secret-script", viewState: { scope: "manual" } }),
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(transcript.messages[0].widgetState, { scope: "manual" });
+  assert.equal(JSON.stringify(transcript).includes("secret-script"), false);
 });
 
 test("listAll pages chats, keeps archived ones, and tags project chats", async () => {

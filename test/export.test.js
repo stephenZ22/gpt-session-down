@@ -30,6 +30,20 @@ test("one conversation downloads as a single markdown file", async () => {
   assert.match(files[0].text, /## ChatGPT/);
 });
 
+test("one conversation with several formats packs into one zip", async () => {
+  const files = await buildDownload(
+    "chatgpt",
+    [transcript("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "一条")],
+    ["markdown", "html"],
+  );
+  assert.equal(files.length, 1);
+  assert.match(files[0].filename, /\.zip$/);
+  const names = readZip(files[0].bytes).map((file) => file.name);
+  assert.equal(names.filter((name) => name.endsWith(".md")).length, 1);
+  assert.equal(names.filter((name) => name.endsWith(".html")).length, 1);
+  assert.equal(names.filter((name) => name.endsWith(".pdf")).length, 0);
+});
+
 test("several conversations and failures pack into one zip", async () => {
   const files = await buildDownload(
     "chatgpt",

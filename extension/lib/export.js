@@ -1,20 +1,40 @@
 import { fileBase, fileStamp, renderMarkdown } from "./format.js";
+import { renderTranscriptHtml } from "./html.js";
 import { renderTranscriptPdf } from "./pdf.js";
 import { createZip } from "./zip.js";
 
+const FORMAT_NAMES = ["markdown", "json", "pdf", "html"];
+
+export function normalizeFormats(format) {
+  const raw = Array.isArray(format) ? format : [format];
+  const picked = [];
+  for (const item of raw) {
+    if (item === "both") {
+      for (const name of ["markdown", "json"]) if (!picked.includes(name)) picked.push(name);
+      continue;
+    }
+    if (FORMAT_NAMES.includes(item) && !picked.includes(item)) picked.push(item);
+  }
+  return picked.length ? picked : ["markdown"];
+}
+
 export async function filesFor(transcripts, format, fontBytes) {
+  const formats = new Set(normalizeFormats(format));
   const files = [];
   for (let index = 0; index < transcripts.length; index++) {
     const transcript = transcripts[index];
     const base = fileBase(transcript, index);
-    if (format === "markdown" || format === "both") {
+    if (formats.has("markdown")) {
       files.push({ name: `${base}.md`, text: renderMarkdown(transcript) });
     }
-    if (format === "json" || format === "both") {
+    if (formats.has("json")) {
       files.push({ name: `${base}.json`, text: `${JSON.stringify(transcript, null, 2)}\n` });
     }
-    if (format === "pdf") {
+    if (formats.has("pdf")) {
       files.push({ name: `${base}.pdf`, data: await renderTranscriptPdf(transcript, fontBytes) });
+    }
+    if (formats.has("html")) {
+      files.push({ name: `${base}.html`, text: renderTranscriptHtml(transcript) });
     }
   }
   return files;
@@ -49,6 +69,7 @@ function mimeFor(name) {
   if (name.endsWith(".md")) return "text/markdown;charset=utf-8";
   if (name.endsWith(".json")) return "application/json;charset=utf-8";
   if (name.endsWith(".pdf")) return "application/pdf";
+  if (name.endsWith(".html")) return "text/html;charset=utf-8";
   if (name.endsWith(".zip")) return "application/zip";
   return "text/plain;charset=utf-8";
 }
