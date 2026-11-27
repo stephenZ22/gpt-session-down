@@ -34,8 +34,8 @@ test("html export draws cards and escapes the page", () => {
   ]);
   assert.match(html, /<!DOCTYPE html>/);
   assert.match(html, /<h1 class="title">卡片 &lt;script&gt;<\/h1>/);
-  assert.match(html, /<p class="who">你<\/p>/);
-  assert.match(html, /<p class="who">ChatGPT<\/p>/);
+  assert.match(html, /<section class="turn user">[\s\S]*<p class="who">用户<\/p>/);
+  assert.match(html, /<section class="turn assistant">[\s\S]*<p class="who">ChatGPT<\/p>/);
   assert.match(html, /<h3>你的创业想法<\/h3>/);
   assert.match(html, /<p class="muted">例如：家庭库存 App<\/p>/);
   assert.match(html, /class="card"/);
@@ -184,12 +184,14 @@ test("html is its own download and is not added to both", async () => {
     updatedAt: "2026-11-26T01:02:03.000Z",
     exportedAt: "2026-11-26T01:02:03.000Z",
     messages: [{ role: "user", content: "问" }],
+    userName: "李四",
   };
   const html = await buildDownload("chatgpt", [transcript], "html");
   assert.equal(html.length, 1);
   assert.match(html[0].filename, /\.html$/);
   assert.equal(html[0].mime, "text/html;charset=utf-8");
-  assert.match(html[0].text, /<p class="who">你<\/p>/);
+  assert.match(html[0].text, /<p class="who">李四<\/p>/);
+  assert.doesNotMatch(html[0].text, /<p class="who">你<\/p>/);
   const both = await buildDownload("chatgpt", [transcript], "both");
   assert.equal(both.length, 1);
   assert.match(both[0].filename, /\.zip$/);

@@ -26,7 +26,8 @@ test("one conversation downloads as a single markdown file", async () => {
   const files = await buildDownload("chatgpt", [transcript("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "一条")], "markdown");
   assert.equal(files.length, 1);
   assert.match(files[0].filename, /\.md$/);
-  assert.match(files[0].text, /## 你/);
+  assert.match(files[0].text, /## 用户/);
+  assert.doesNotMatch(files[0].text, /## 你/);
   assert.match(files[0].text, /## ChatGPT/);
 });
 
@@ -134,6 +135,7 @@ test("one conversation downloads as a pdf with the visible text", async () => {
   const chart = solidPng(140, 48);
   const rich = {
     ...transcript("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "冒号: 标题很长的时候也要留在页边距里面不要冲出纸面"),
+    userName: "张三",
     messages: [
       { role: "user", content: "问" },
       {
@@ -188,9 +190,10 @@ test("one conversation downloads as a pdf with the visible text", async () => {
   const path = "/tmp/gpt-session-down-export.pdf";
   writeFileSync(path, files[0].bytes);
   const text = execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" });
+  assert.doesNotMatch(text, /speaker/);
   for (const piece of [
     "冒号: 标题",
-    "你",
+    "张三",
     "ChatGPT",
     "问",
     "方案",

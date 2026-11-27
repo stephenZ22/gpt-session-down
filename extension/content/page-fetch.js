@@ -1,3 +1,4 @@
+import { geminiAppPath, geminiNameFromDocument } from "../lib/profile.js";
 import { createChatGptTransport, createDeepseekTransport, createGeminiTransport, readDeepseekToken } from "../lib/transport.js";
 
 const CHANNEL = "gpt-session-down";
@@ -25,7 +26,7 @@ if (!globalThis.__gptSessionDownHook) {
   const fetchImpl = window.fetch.bind(window);
   const origin = location.origin;
   const chatgpt = createChatGptTransport({ fetchImpl, origin });
-  const gemini = createGeminiTransport({ fetchImpl, origin });
+  const gemini = createGeminiTransport({ fetchImpl, origin, appPath: geminiAppPath(location.pathname) });
   const deepseek = createDeepseekTransport({
     fetchImpl,
     origin,
@@ -46,8 +47,17 @@ if (!globalThis.__gptSessionDownHook) {
     window.postMessage({ channel: CHANNEL, dir: "res", id, ...body }, location.origin);
   }
 
+  async function currentUserName() {
+    const host = location.hostname;
+    if (host === "chatgpt.com" || host === "chat.openai.com") return chatgpt.userName();
+    if (host === "chat.deepseek.com") return deepseek.userName();
+    if (host === "gemini.google.com") return (await gemini.userName()) || geminiNameFromDocument(document);
+    return "";
+  }
+
   async function handle(data) {
     if (data.cmd === "ping") return { ok: true };
+    if (data.cmd === "user-name") return { name: await currentUserName() };
     if (data.cmd === "chatgpt-get") return chatgpt.get(data.payload?.path);
     if (data.cmd === "gemini-batch") return gemini.batch(data.payload?.rpcId, data.payload?.payload);
     if (data.cmd === "deepseek-get") return deepseek.get(data.payload?.path);

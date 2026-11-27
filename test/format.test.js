@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cleanDocTitle, fileBase, renderMarkdown, timestampToIso } from "../extension/lib/format.js";
+import { parseMarkdown } from "../extension/lib/pdf.js";
 
 test("timestampToIso accepts seconds, millis, and microseconds", () => {
   assert.equal(timestampToIso(1700000000), "2023-11-14T22:13:20.000Z");
@@ -28,6 +29,7 @@ test("renderMarkdown quotes titles and merges the same speaker", () => {
     createdAt: null,
     updatedAt: "2026-11-26T01:02:03.000Z",
     exportedAt: "2026-11-26T01:02:03.000Z",
+    userName: "张三",
     messages: [
       { role: "user", content: "你好" },
       { role: "assistant", content: "第一段" },
@@ -35,7 +37,14 @@ test("renderMarkdown quotes titles and merges the same speaker", () => {
     ],
   });
   assert.match(markdown, /title: "冒号: 标题"/);
+  assert.match(markdown, /user: 张三/);
+  assert.match(markdown, /<!-- speaker:user -->\n## 张三/);
+  assert.match(markdown, /<!-- speaker:assistant -->\n## ChatGPT/);
+  assert.doesNotMatch(markdown, /## 你/);
   assert.equal(markdown.match(/## ChatGPT/g).length, 1);
+  const roles = parseMarkdown(markdown).filter((block) => block.role).map((block) => block.role);
+  assert.deepEqual(roles, ["user", "assistant"]);
+  assert.equal(parseMarkdown(markdown).find((block) => block.role === "user").text, "张三");
   assert.match(markdown, /第一段\n\n第二段/);
   assert.equal(fileBase({
     title: "冒号: 标题",
@@ -56,4 +65,17 @@ test("incomplete exports warn that the page may be partial", () => {
   });
   assert.match(markdown, /长对话可能缺前面的内容/);
   assert.match(markdown, /## Gemini/);
+});
+
+test("a missing account name is labeled 用户", () => {
+  const markdown = renderMarkdown({
+    source: "deepseek",
+    id: "abc",
+    title: "未命名对话",
+    exportedAt: "2026-11-26T01:02:03.000Z",
+    messages: [{ role: "user", content: "问" }],
+  });
+  assert.match(markdown, /<!-- speaker:user -->\n## 用户/);
+  assert.doesNotMatch(markdown, /## 你/);
+  assert.equal(parseMarkdown(markdown).find((block) => block.role === "user").text, "用户");
 });

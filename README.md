@@ -13,6 +13,14 @@
 3. 选「加载已解压的扩展程序」，指向本仓库的 `extension` 目录。
 4. 打开 [chatgpt.com](https://chatgpt.com)、[gemini.google.com](https://gemini.google.com) 或 [chat.deepseek.com](https://chat.deepseek.com) 并登录。重新加载扩展时，已经打开的这些页面会接上；若弹窗仍提示没接上，再刷新那个标签页。
 
+Safari 不能直接加载这个目录或 zip。macOS 上需要 Xcode：
+
+```bash
+npm run safari
+```
+
+然后用 Xcode 打开 `safari/会话导出/会话导出.xcodeproj`，选择 My Mac，点运行。第一次运行如果要求开发团队，选自己的 Apple ID 即可。跑起来后，到 Safari 的「设置 → 扩展」里打开「会话导出」，并允许 `chatgpt.com`、`gemini.google.com` 和 `chat.deepseek.com`。需要 Safari 16.4 或更新的版本。转换器如果提示清单里的 `type` 和 `world`，可以继续；打进 Safari 的清单不会把模块脚本直接注册进去。这个工程引用仓库里的 `extension`，改完代码后在 Xcode 里重新运行即可。
+
 ## 使用
 
 点工具栏里的「会话导出」。
@@ -27,19 +35,19 @@
 
 ## 文件里有什么
 
-Markdown 开头是标题、链接和时间。你的消息在 `## 你` 下面，回复在 `## ChatGPT`、`## Gemini` 或 `## DeepSeek` 下面。PDF 跟这份 Markdown 走，不另做一套纯文本版式。
+Markdown 开头是标题、链接和时间。你的消息用登录账号显示的名字做标题，回复在 `## ChatGPT`、`## Gemini` 或 `## DeepSeek` 下面。读不到名字时写「用户」。HTML 里你的消息是浅绿色块，回复是白底卡片。PDF 里这两行标题也分成两种样式。
 
 ChatGPT 回复里的卡片、步骤、选项和按钮是它自己的标签，Markdown 预览认不出来。Markdown 和 PDF 会收成普通的标题、列表、引用和分隔线。HTML 会把这些卡片画成卡片、宫格和步骤，用浏览器打开即可。按钮只留下文字，点不了。代码块会原样放进代码区，目录树和 JSON 的换行、缩进会保留。引用只留下标题。单选和复选会标出当时选中的项。没改过的用模型给出的默认值；页面上改过、并且会话里记下了状态的，用记下的那一项。如果网站没把点击写进会话，导出只能看到默认项。JSON 仍是原来的会话文本；记下的选项状态放在消息的 `widgetState` 里。
 
-JSON 是整理过的会话，不是网页接口的原始树。字段包括 `source`、`id`、`title`、`url`、`messages`。
+JSON 是整理过的会话，不是网页接口的原始树。字段包括 `source`、`id`、`title`、`url`、`messages`。读到登录名字时会多一个 `userName`。
 
-ChatGPT 的项目会话和归档会话也会尽量列出来。Gemini 和 DeepSeek 的置顶会话会标成「置顶」。DeepSeek 的列表靠上一页最后一条的时间往前翻；如果网站不再返回更早的会话，列表会停住，并提示可能还有没列出来的对话。单条会话的全文不受这个限制。
+ChatGPT 的项目会话和归档会话也会尽量列出来。Gemini 和 DeepSeek 的置顶会话会标成「置顶」。DeepSeek 的列表靠上一页最后一条的时间往前翻；如果网站不再返回更早的会话，列表会停住，并提示可能还有没列出来的对话。单条会话的全文不受这个限制。联网回答里的 `[citation:1]` 会换成来源标题和链接，并在该回答末尾列出用到的来源。
 
 接口失败、而你正打开这条会话时，扩展会改用页面上已经加载的文字。这种文件会标明不完整，长对话可能缺前面的内容。
 
 ## 隐私
 
-扩展只在 `chatgpt.com`、`chat.openai.com`、`gemini.google.com` 和 `chat.deepseek.com` 上运行。请求用的是你浏览器里已经登录的会话，令牌不会写进导出的文件，也不会发到这些网站之外。
+扩展只在 `chatgpt.com`、`chat.openai.com`、`gemini.google.com` 和 `chat.deepseek.com` 上运行。请求用的是你浏览器里已经登录的会话，令牌不会写进导出的文件，也不会发到这些网站之外。写进文件的只有显示名；没有昵称时，DeepSeek 和 Gemini 会用邮箱 `@` 前面的那一段，完整邮箱、手机号和令牌不会写进去。
 
 这用的是网页自己的私有接口，不是公开 API。网站一改，列表或导出会失败。那时可以先只导出当前打开的会话。
 

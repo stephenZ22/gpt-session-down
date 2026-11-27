@@ -1,5 +1,6 @@
 import { decodeJson, errorFromBody, requestBytes } from "./http.js";
 import { parseBatchResponse } from "./gemini.js";
+import { chatgptDisplayName, deepseekDisplayName, geminiDisplayName } from "./profile.js";
 
 export function readDeepseekToken(storage = globalThis.localStorage) {
   if (!storage || typeof storage.getItem !== "function") return "";
@@ -115,20 +116,31 @@ export function createChatGptTransport({ fetchImpl, origin, sleep }) {
         return send(path);
       }
     },
+    async userName() {
+      try {
+        if (!session) await loadSession();
+        return chatgptDisplayName(session);
+      } catch {
+        return "";
+      }
+    },
   };
 }
 
-export function createGeminiTransport({ fetchImpl, origin, sleep }) {
+export function createGeminiTransport({ fetchImpl, origin, sleep, appPath = "/app" }) {
   let tokens = null;
+  let pageHtml = "";
+  const pagePath = typeof appPath === "string" && appPath.startsWith("/") && !appPath.startsWith("//") ? appPath : "/app";
   let reqId = 100000 + Math.floor(Math.random() * 800000);
 
   async function loadTokens() {
-    const { status, buf } = await requestBytes(fetchImpl, `${origin}/app`, {
+    const { status, buf } = await requestBytes(fetchImpl, `${origin}${pagePath}`, {
       credentials: "include",
       headers: { Accept: "text/html" },
     }, sleep);
     if (status >= 400) throw new Error("打不开 Gemini。刷新页面并确认已经登录。");
-    const wiz = extractWiz(new TextDecoder().decode(buf));
+    pageHtml = new TextDecoder().decode(buf);
+    const wiz = extractWiz(pageHtml);
     if (!wiz?.SNlM0e) throw new Error("没有登录 Gemini，或登录已过期。刷新页面后重试。");
     tokens = wiz;
     return wiz;
@@ -170,6 +182,14 @@ export function createGeminiTransport({ fetchImpl, origin, sleep }) {
         return post(rpcId, payload);
       }
     },
+    async userName() {
+      try {
+        if (!pageHtml) await loadTokens();
+        return geminiDisplayName(pageHtml);
+      } catch {
+        return "";
+      }
+    },
   };
 }
 
@@ -198,6 +218,13 @@ export function createDeepseekTransport({ fetchImpl, origin, sleep, token = read
   return {
     async get(path) {
       return send(path, false);
+    },
+    async userName() {
+      try {
+        return deepseekDisplayName(await send("/api/v0/users/current", false));
+      } catch {
+        return "";
+      }
     },
   };
 }

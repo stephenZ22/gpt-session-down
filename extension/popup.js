@@ -1,3 +1,6 @@
+const safari = !!globalThis.browser?.runtime;
+if (safari) globalThis.chrome = globalThis.browser;
+
 const RENDER_CAP = 200;
 const SITE_LABEL = { chatgpt: "ChatGPT", gemini: "Gemini", deepseek: "DeepSeek" };
 
@@ -76,18 +79,22 @@ function disconnected(err) {
 
 let pageHooked = false;
 
+function execute(details) {
+  return chrome.scripting.executeScript({ ...details, injectImmediately: true }).catch(() => (
+    chrome.scripting.executeScript(details)
+  ));
+}
+
 async function attach() {
-  await chrome.scripting.executeScript({
+  await execute({
     target: { tabId },
     files: ["content/listen.js"],
-    injectImmediately: true,
   });
-  if (pageHooked) return;
+  if (safari || pageHooked) return;
   pageHooked = true;
-  chrome.scripting.executeScript({
+  execute({
     target: { tabId },
     world: "MAIN",
-    injectImmediately: true,
     func: async (url) => {
       if (globalThis.__gptSessionDownHook) return;
       await import(url);

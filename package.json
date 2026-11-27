@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test ./test/*.test.js",
-    "pack": "node scripts/pack.js"
+    "pack": "node scripts/pack.js",
+    "safari": "node scripts/safari.js"
   }
 }

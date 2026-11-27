@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  conversationIdFromPath,
-  createDeepseekClient,
-  transcriptFromHistory,
-  unwrapBiz,
-} from "../extension/lib/deepseek.js";
+import { transcriptFromHistory, unwrapBiz, conversationIdFromPath, createDeepseekClient } from "../extension/lib/deepseek.js";
+import { renderTranscriptHtml } from "../extension/lib/html.js";
 
 const SESSION = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
@@ -69,6 +65,50 @@ test("visible branch drops the other answer, thinking, and tool output", () => {
   assert.equal(transcript.updatedAt, "2023-11-14T22:30:00.000Z");
   assert.equal(JSON.stringify(transcript).includes("秘密推理"), false);
   assert.equal(JSON.stringify(transcript).includes("旧回答"), false);
+});
+
+test("search citations become titled links and a source list", () => {
+  const transcript = transcriptFromHistory({
+    chat_session: { id: SESSION, title: "引用" },
+    chat_messages: [
+      { message_id: 1, role: "USER", content: "来源呢" },
+      {
+        message_id: 2,
+        parent_id: 1,
+        role: "ASSISTANT",
+        fragments: [
+          {
+            type: "TOOL_SEARCH",
+            content: "搜索词不要出现",
+            results: [
+              { cite_index: 1, title: "文档 A", url: "https://example.com/a" },
+              { cite_index: 5, title: "文档 B", url: "https://example.com/b" },
+              { cite_index: 7, title: "文档 C", url: "https://example.com/c)" },
+              { cite_index: 9, title: "没引用", url: "https://example.com/d" },
+              { cite_index: 3, title: "坏链接", url: "javascript:alert(1)" },
+            ],
+          },
+          {
+            type: "RESPONSE",
+            content: "结论。[citation:1][citation:5][citation:7][citation:3]。\n\n```\n[citation:1]\n```\n\n未知[citation:8]。",
+          },
+        ],
+      },
+    ],
+  });
+  const content = transcript.messages[1].content;
+  assert.match(content, /结论。 \[文档 A\]\(https:\/\/example\.com\/a\) \[文档 B\]\(https:\/\/example\.com\/b\) \[文档 C\]\(https:\/\/example\.com\/c%29\) 坏链接。/);
+  assert.match(content, /```\n\[citation:1\]\n```/);
+  assert.match(content, /未知\[citation:8\]。/);
+  assert.match(content, /\*\*来源\*\*\n\n- 1\. \[文档 A\]\(https:\/\/example\.com\/a\)\n- 3\. 坏链接\n- 5\. \[文档 B\]\(https:\/\/example\.com\/b\)\n- 7\. \[文档 C\]\(https:\/\/example\.com\/c%29\)/);
+  assert.equal(content.includes("搜索词不要出现"), false);
+  assert.equal(content.includes("没引用"), false);
+  assert.equal(content.includes("javascript:"), false);
+  const html = renderTranscriptHtml(transcript);
+  assert.match(html, /<section class="turn user">/);
+  assert.match(html, /<section class="turn assistant">/);
+  assert.match(html, /<a href="https:\/\/example\.com\/a">文档 A<\/a>/);
+  assert.match(html, /<strong>来源<\/strong>/);
 });
 
 test("plain content is kept and a thinking-only copy is not", () => {

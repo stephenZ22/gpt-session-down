@@ -1,3 +1,4 @@
+import { pickDisplayName } from "./profile.js";
 import { flattenChatWidgets } from "./widgets.js";
 
 export function timestampToIso(value) {
@@ -42,6 +43,8 @@ export function buildTranscript(meta, messages) {
   if (meta.archived) transcript.archived = true;
   if (meta.via && meta.via !== "api") transcript.via = meta.via;
   if (meta.incomplete) transcript.incomplete = true;
+  const userName = pickDisplayName(meta.userName);
+  if (userName) transcript.userName = userName;
   return transcript;
 }
 
@@ -54,19 +57,19 @@ function yamlString(value) {
   return text;
 }
 
-const ROLE_LABEL = {
-  chatgpt: { user: "你", assistant: "ChatGPT" },
-  gemini: { user: "你", assistant: "Gemini" },
-  deepseek: { user: "你", assistant: "DeepSeek" },
+const ASSISTANT_LABEL = {
+  chatgpt: "ChatGPT",
+  gemini: "Gemini",
+  deepseek: "DeepSeek",
 };
 
-export function roleLabel(source, role) {
-  const labels = ROLE_LABEL[source] || { user: "你", assistant: "助手" };
-  return labels[role] || role || "助手";
+export function roleLabel(source, role, userName) {
+  if (role === "user") return pickDisplayName(userName) || "用户";
+  if (role === "assistant") return ASSISTANT_LABEL[source] || "助手";
+  return role || "助手";
 }
 
 export function renderMarkdown(transcript) {
-  const labels = ROLE_LABEL[transcript.source] || { user: "你", assistant: "助手" };
   const lines = ["---"];
   lines.push(`source: ${yamlString(transcript.source)}`);
   lines.push(`id: ${yamlString(transcript.id)}`);
@@ -77,6 +80,7 @@ export function renderMarkdown(transcript) {
   if (transcript.createdAt) lines.push(`created_at: ${yamlString(transcript.createdAt)}`);
   if (transcript.updatedAt) lines.push(`updated_at: ${yamlString(transcript.updatedAt)}`);
   lines.push(`exported_at: ${yamlString(transcript.exportedAt)}`);
+  if (transcript.userName) lines.push(`user: ${yamlString(transcript.userName)}`);
   if (transcript.via) lines.push(`via: ${yamlString(transcript.via)}`);
   lines.push("---", "", `# ${transcript.title}`, "");
   if (transcript.incomplete) {
@@ -85,7 +89,10 @@ export function renderMarkdown(transcript) {
   let lastRole = null;
   for (const message of transcript.messages) {
     if (message.role !== lastRole) {
-      lines.push(`## ${labels[message.role] || message.role}`, "");
+      if (message.role === "user" || message.role === "assistant") {
+        lines.push(`<!-- speaker:${message.role} -->`);
+      }
+      lines.push(`## ${roleLabel(transcript.source, message.role, transcript.userName)}`, "");
       lastRole = message.role;
     }
     let content = String(message.content || "").trim();

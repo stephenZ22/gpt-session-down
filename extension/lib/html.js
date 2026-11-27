@@ -23,7 +23,18 @@ main { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
 .title { margin: 0 0 8px; font-size: 28px; line-height: 1.3; }
 .meta, .note, .figure, .muted { color: #6f6a60; }
 .meta, .note, .figure { font-size: 13px; }
-.who { margin: 28px 0 8px; color: #1f6b4a; font-weight: 700; }
+.turn {
+  margin: 16px 0;
+  padding: 14px 16px 8px;
+  border-radius: 16px;
+  print-color-adjust: exact;
+}
+.turn.user { background: #e7f2eb; border: 1px solid #c5ddd0; }
+.turn.assistant { background: #fff; border: 1px solid #e4ddd0; }
+.turn .who { margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+.turn.user .who { color: #1f6b4a; }
+.turn.assistant .who { color: #5c564c; }
+.turn .message > :first-child { margin-top: 0; }
 a { color: #1f6b4a; }
 h2 { margin: 22px 0 8px; font-size: 22px; line-height: 1.35; }
 h3 { margin: 16px 0 8px; font-size: 18px; line-height: 1.4; }
@@ -522,15 +533,26 @@ export function renderTranscriptHtml(transcript) {
   if (transcript.incomplete) {
     parts.push("<p class=\"note\">这次没有拿到完整接口数据，下面是页面上已经加载的消息，长对话可能缺前面的内容。</p>");
   }
-  let lastRole = null;
+  let group = null;
+  const flushGroup = () => {
+    if (!group) return;
+    const kind = group.role === "user" ? "user" : "assistant";
+    parts.push(`<section class="turn ${kind}">${group.html.join("\n")}</section>`);
+    group = null;
+  };
   for (const message of transcript.messages || []) {
-    if (message.role !== lastRole) {
-      parts.push(`<p class="who">${esc(roleLabel(transcript.source, message.role))}</p>`);
-      lastRole = message.role;
-    }
     const body = renderContent(message.content || "", message.widgetState);
-    if (body) parts.push(`<div class="message">${body}</div>`);
+    if (!body) continue;
+    if (!group || group.role !== message.role) {
+      flushGroup();
+      group = {
+        role: message.role,
+        html: [`<p class="who">${esc(roleLabel(transcript.source, message.role, transcript.userName))}</p>`],
+      };
+    }
+    group.html.push(`<div class="message">${body}</div>`);
   }
+  flushGroup();
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>

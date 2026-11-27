@@ -1,4 +1,5 @@
 (() => {
+  if (globalThis.browser?.runtime) globalThis.chrome = globalThis.browser;
   if (globalThis.__gptSessionDownListen) return;
   globalThis.__gptSessionDownListen = true;
 

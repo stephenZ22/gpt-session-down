@@ -53,6 +53,114 @@ function leafScore(msg) {
   return Number(msg?.inserted_at || msg?.created_at || msg?.updated_at) || 0;
 }
 
+function httpUrl(value) {
+  const text = String(value || "").trim();
+  if (!/^https?:\/\//i.test(text)) return "";
+  try {
+    const url = new URL(text);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function linkLabel(value, fallback) {
+  const text = String(value || "").replace(/[\[\]]/g, " ").replace(/\s+/g, " ").trim();
+  return text || fallback;
+}
+
+function mdHref(url) {
+  return url.replace(/[()]/g, (ch) => (ch === "(" ? "%28" : "%29")).replace(/\s/g, "%20");
+}
+
+function sourceTitle(item, index, url) {
+  const title = linkLabel(item.title || item.name || item.site_name || "", "");
+  if (title) return title;
+  if (url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      // The URL already passed httpUrl, so this only fails on a malformed host.
+    }
+  }
+  return `来源 ${index}`;
+}
+
+function readIndex(item) {
+  const value = Number(item?.cite_index ?? item?.citation_index ?? item?.citeIndex);
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+function collectSources(msg) {
+  const sources = new Map();
+  let auto = 1;
+  const add = (item) => {
+    if (!item || typeof item !== "object") return;
+    const explicit = readIndex(item);
+    const index = explicit || auto;
+    auto = Math.max(auto, index + 1);
+    if (sources.has(index)) return;
+    const url = httpUrl(item.url || item.link || item.href);
+    const hasName = Boolean(item.title || item.name || item.site_name);
+    if (!url && !hasName) return;
+    sources.set(index, { index, title: sourceTitle(item, index, url), url });
+  };
+  const addList = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) add(item);
+  };
+  const fragments = [...(msg?.fragments || []), ...(msg?.content_blocks || []), ...(msg?.blocks || [])];
+  for (const block of fragments) {
+    if (!block || typeof block !== "object") continue;
+    addList(block.results);
+    addList(block.search_results);
+    if (block.result) add(block.result);
+  }
+  addList(msg?.search_results);
+  addList(msg?.citations);
+  return sources;
+}
+
+function mapOutsideFences(src, mapChunk) {
+  const text = String(src);
+  const re = /(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2(?=\n|$)/g;
+  let out = "";
+  let last = 0;
+  for (let match = re.exec(text); match; match = re.exec(text)) {
+    const fenceStart = match.index + match[1].length;
+    out += mapChunk(text.slice(last, fenceStart));
+    out += text.slice(fenceStart, re.lastIndex);
+    last = re.lastIndex;
+  }
+  return out + mapChunk(text.slice(last));
+}
+
+function sourceLink(source) {
+  return source.url ? `[${source.title}](${mdHref(source.url)})` : source.title;
+}
+
+function replaceCitations(text, sources) {
+  if (!text || !sources.size || !/\[(?:citation|reference):\d+\]/i.test(text)) return text;
+  const used = [];
+  const replaced = mapOutsideFences(text, (chunk) => chunk.replace(
+    /\[(?:citation|reference):(\d+)\]/gi,
+    (full, num, offset, whole) => {
+      const source = sources.get(Number(num));
+      if (!source) return full;
+      if (!used.includes(source)) used.push(source);
+      const prev = offset > 0 ? whole[offset - 1] : "";
+      const pad = prev && !/\s/.test(prev) ? " " : "";
+      return `${pad}${sourceLink(source)}`;
+    },
+  ));
+  if (!used.length) return text;
+  const lines = used
+    .sort((a, b) => a.index - b.index)
+    .map((source) => `- ${source.index}. ${sourceLink(source)}`);
+  return `${replaced.trim()}\n\n**来源**\n\n${lines.join("\n")}`;
+}
+
 function blockText(block) {
   if (typeof block === "string") return block.trim();
   if (!block || typeof block !== "object") return "";
@@ -87,8 +195,9 @@ function messageText(msg) {
   const plain = typeof msg?.content === "string" ? msg.content.trim() : "";
   const thinking = typeof msg?.thinking_content === "string" ? msg.thinking_content.trim() : "";
   const body = fromBlocks || (plain && plain !== thinking ? plain : "");
-  const extras = attachmentLines(msg?.files).filter((line) => line && !body.includes(line));
-  return [body, ...extras].filter(Boolean).join("\n\n").trim();
+  const cited = replaceCitations(body, collectSources(msg));
+  const extras = attachmentLines(msg?.files).filter((line) => line && !cited.includes(line));
+  return [cited, ...extras].filter(Boolean).join("\n\n").trim();
 }
 
 function roleOf(msg) {

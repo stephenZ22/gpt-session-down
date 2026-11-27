@@ -212,9 +212,15 @@ export function parseMarkdown(markdown) {
     }
   }
   const paragraph = [];
+  let pendingRole = "";
   const flush = () => {
     if (!paragraph.length) return;
     blocks.push({ type: "paragraph", lines: paragraph.splice(0, paragraph.length) });
+  };
+  const takeRole = () => {
+    const role = pendingRole;
+    pendingRole = "";
+    return role;
   };
   while (index < lines.length) {
     const line = lines[index];
@@ -223,9 +229,17 @@ export function parseMarkdown(markdown) {
       index += 1;
       continue;
     }
+    const speaker = /^<!--\s*speaker:(user|assistant)\s*-->$/.exec(line.trim());
+    if (speaker) {
+      flush();
+      pendingRole = speaker[1];
+      index += 1;
+      continue;
+    }
     const fence = /^(```|~~~)(.*)$/.exec(line);
     if (fence) {
       flush();
+      pendingRole = "";
       const body = [];
       index += 1;
       while (index < lines.length && !lines[index].startsWith(fence[1])) {
@@ -238,6 +252,7 @@ export function parseMarkdown(markdown) {
     }
     if (/^\s*\|/.test(line) && isSeparator(lines[index + 1] || "")) {
       flush();
+      pendingRole = "";
       const header = splitRow(line);
       index += 2;
       const rows = [];
@@ -250,6 +265,7 @@ export function parseMarkdown(markdown) {
     }
     if (/^>\s?/.test(line)) {
       flush();
+      pendingRole = "";
       const quote = [];
       while (index < lines.length && /^>\s?/.test(lines[index])) {
         quote.push(lines[index].replace(/^>\s?/, ""));
@@ -260,6 +276,7 @@ export function parseMarkdown(markdown) {
     }
     if (LIST_RE.test(line) || optionItem(line)) {
       flush();
+      pendingRole = "";
       const items = [];
       while (index < lines.length && (LIST_RE.test(lines[index]) || optionItem(lines[index]))) {
         const option = optionItem(lines[index]);
@@ -282,6 +299,7 @@ export function parseMarkdown(markdown) {
     }
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(line.trim())) {
       flush();
+      pendingRole = "";
       blocks.push({ type: "rule" });
       index += 1;
       continue;
@@ -289,10 +307,17 @@ export function parseMarkdown(markdown) {
     const heading = /^(#{1,3})\s+(.*)$/.exec(line);
     if (heading) {
       flush();
-      blocks.push({ type: "heading", level: heading[1].length, text: heading[2].trim() });
+      const text = heading[2].trim();
+      const block = { type: "heading", level: heading[1].length, text };
+      const marked = takeRole();
+      if (heading[1].length === 2 && marked) block.role = marked;
+      else if (heading[1].length === 2 && (text === "你" || text === "用户")) block.role = "user";
+      else if (heading[1].length === 2 && /^(ChatGPT|Gemini|DeepSeek|助手)$/.test(text)) block.role = "assistant";
+      blocks.push(block);
       index += 1;
       continue;
     }
+    takeRole();
     const image = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(line.trim());
     if (image) {
       flush();
@@ -509,10 +534,32 @@ export async function renderTranscriptPdf(transcript, fontBytes) {
     if (block.type === "meta") {
       for (const line of block.lines) drawWrapped(line, 9, MUTED, maxWidth, MARGIN, 1);
       y -= 6;
+    } else if (block.type === "heading" && block.role) {
+      const band = 22;
+      ensure(band + 8);
+      if (block.role === "user") {
+        page.drawRectangle({
+          x: MARGIN,
+          y: y - band,
+          width: maxWidth,
+          height: band,
+          color: rgb(0.91, 0.95, 0.92),
+        });
+        paint(block.text, MARGIN + 8, y - 15, 12, ACCENT, true);
+      } else {
+        page.drawRectangle({
+          x: MARGIN,
+          y: y - band + 2,
+          width: 3,
+          height: band - 4,
+          color: INK,
+        });
+        paint(block.text, MARGIN + 12, y - 15, 12, INK, true);
+      }
+      y -= band + 8;
     } else if (block.type === "heading") {
       const size = block.level === 1 ? 18 : block.level === 2 ? 13 : 12;
-      const color = block.level === 1 ? INK : ACCENT;
-      drawWrapped(block.text, size, color, maxWidth, MARGIN, block.level === 1 ? 8 : 4, block.level > 1);
+      drawWrapped(block.text, size, INK, maxWidth, MARGIN, block.level === 1 ? 8 : 4, block.level > 1);
     } else if (block.type === "paragraph") {
       for (const line of block.lines) drawInline(line, 11, INK, maxWidth, MARGIN);
       y -= 6;

@@ -55,6 +55,28 @@ test("chatgpt transport refreshes a rejected session and sends the account id", 
   assert.equal(apiCalls[1].options.credentials, "include");
 });
 
+test("chatgpt userName returns only the display name", async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith("/api/auth/session")) {
+      return bytesResponse(200, {
+        accessToken: "sekret-token-value",
+        account: { id: "acc-1" },
+        user: { name: "张三", email: "zhang@example.com" },
+      });
+    }
+    return bytesResponse(404, {});
+  };
+  const transport = createChatGptTransport({
+    fetchImpl,
+    origin: "https://chatgpt.com",
+    sleep: async () => {},
+  });
+  const name = await transport.userName();
+  assert.equal(name, "张三");
+  assert.equal(name.includes("sekret-token-value"), false);
+  assert.equal(name.includes("zhang@example.com"), false);
+});
+
 test("gemini transport posts the page token and decodes the frame", async () => {
   const html = `<html>WIZ_global_data = {"SNlM0e":"at-token","cfb2h":"bl-token","FdrFJe":"sid-token"};</html>`;
   let body = "";
@@ -84,6 +106,26 @@ test("missing gemini login fails before any rpc", async () => {
   await assert.rejects(() => transport.batch("MaZiqc", []), /没有登录 Gemini/);
 });
 
+test("gemini userName reads the active account on that profile path", async () => {
+  const urls = [];
+  const html = `<html><a aria-label="Google Account: Other (other@gmail.com)"></a><button aria-label="Google Account: Ada (ada@gmail.com)"></button>WIZ_global_data = {"SNlM0e":"at-token","oPEP7c":"ada@gmail.com"};</html>`;
+  const fetchImpl = async (url) => {
+    urls.push(String(url));
+    return bytesResponse(200, html);
+  };
+  const transport = createGeminiTransport({
+    fetchImpl,
+    origin: "https://gemini.google.com",
+    appPath: "/u/3/app",
+    sleep: async () => {},
+  });
+  const name = await transport.userName();
+  assert.equal(name, "Ada");
+  assert.equal(urls[0], "https://gemini.google.com/u/3/app");
+  assert.equal(name.includes("at-token"), false);
+  assert.equal(name.includes("@"), false);
+});
+
 test("deepseek transport reads the stored token and retries a rejected one once", async () => {
   const storage = { getItem: () => JSON.stringify({ value: "stored-token" }) };
   assert.equal(readDeepseekToken(storage), "stored-token");
@@ -108,4 +150,40 @@ test("deepseek transport reads the stored token and retries a rejected one once"
   assert.deepEqual(calls.map((call) => call.authorization), ["Bearer old-token", "Bearer new-token"]);
   assert.equal(calls[1].credentials, "include");
   await assert.rejects(() => transport.get("//chat.deepseek.com/api"), /请求路径不合法/);
+});
+
+test("deepseek userName reads the current user and drops the token", async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith("/api/v0/users/current")) {
+      return bytesResponse(200, {
+        code: 0,
+        data: {
+          biz_code: 0,
+          biz_data: {
+            token: "deepseek-secret-token",
+            email: "ada@example.com",
+            mobile_number: "13800001111",
+          },
+        },
+      });
+    }
+    return bytesResponse(500, { code: 1 });
+  };
+  const transport = createDeepseekTransport({
+    fetchImpl,
+    origin: "https://chat.deepseek.com",
+    sleep: async () => {},
+    token: () => "stored-token",
+  });
+  const name = await transport.userName();
+  assert.equal(name, "ada");
+  assert.equal(name.includes("deepseek-secret-token"), false);
+  assert.equal(name.includes("13800001111"), false);
+  const failed = createDeepseekTransport({
+    fetchImpl: async () => bytesResponse(500, { code: 1, msg: "nope" }),
+    origin: "https://chat.deepseek.com",
+    sleep: async () => {},
+    token: () => "",
+  });
+  assert.equal(await failed.userName(), "");
 });

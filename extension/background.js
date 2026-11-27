@@ -1,3 +1,6 @@
+const safari = !!globalThis.browser?.runtime;
+if (safari) globalThis.chrome = globalThis.browser;
+
 const MATCHES = [
   "https://chatgpt.com/*",
   "https://chat.openai.com/*",
@@ -5,19 +8,24 @@ const MATCHES = [
   "https://chat.deepseek.com/*",
 ];
 
+function execute(details) {
+  return chrome.scripting.executeScript({ ...details, injectImmediately: true }).catch(() => (
+    chrome.scripting.executeScript(details)
+  ));
+}
+
 function attachOpenTabs() {
   chrome.tabs.query({ url: MATCHES }).then((tabs) => {
     for (const tab of tabs) {
       if (tab.id == null) continue;
-      chrome.scripting.executeScript({
+      execute({
         target: { tabId: tab.id },
         files: ["content/listen.js"],
-        injectImmediately: true,
       }).catch(() => {});
-      chrome.scripting.executeScript({
+      if (safari) continue;
+      execute({
         target: { tabId: tab.id },
         world: "MAIN",
-        injectImmediately: true,
         func: async (url) => {
           if (globalThis.__gptSessionDownHook) return;
           await import(url);

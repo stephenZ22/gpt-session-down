@@ -2,9 +2,12 @@ import { chatGptUrl, conversationIdFromPath as chatGptId, createChatGptClient } 
 import { conversationIdFromPath as deepseekId, createDeepseekClient, deepseekUrl } from "../lib/deepseek.js";
 import { buildDownload, normalizeFormats } from "../lib/export.js";
 import { buildTranscript, cleanDocTitle } from "../lib/format.js";
+import { geminiAppPath, geminiNameFromDocument, pickDisplayName } from "../lib/profile.js";
 import { conversationIdFromPath as geminiId, createGeminiClient, geminiUrl } from "../lib/gemini.js";
 import { delay } from "../lib/http.js";
 import { createChatGptTransport, createDeepseekTransport, createGeminiTransport } from "../lib/transport.js";
+
+if (globalThis.browser?.runtime) globalThis.chrome = globalThis.browser;
 
 const CHANNEL = "gpt-session-down";
 const SEEN_KEY = "seen";
@@ -126,7 +129,7 @@ function isolatedTransport() {
   const kind = site();
   if (kind === "chatgpt") isolated = createChatGptTransport({ fetchImpl, origin });
   else if (kind === "deepseek") isolated = createDeepseekTransport({ fetchImpl, origin });
-  else isolated = createGeminiTransport({ fetchImpl, origin });
+  else isolated = createGeminiTransport({ fetchImpl, origin, appPath: geminiAppPath(location.pathname) });
   return isolated;
 }
 
@@ -336,6 +339,34 @@ function downloadFile(file) {
   setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
+async function readUserName() {
+  let name = "";
+  if (usePage) {
+    try {
+      const result = await callPage("user-name", {}, 8000);
+      name = pickDisplayName(typeof result === "string" ? result : result?.name);
+    } catch {
+      name = "";
+    }
+  }
+  if (!name) {
+    try {
+      const transport = isolatedTransport();
+      if (typeof transport.userName === "function") name = pickDisplayName(await transport.userName());
+    } catch {
+      name = "";
+    }
+  }
+  if (!name && site() === "gemini") {
+    try {
+      name = geminiNameFromDocument(document);
+    } catch {
+      name = "";
+    }
+  }
+  return name;
+}
+
 function beginExport(items, format, skipUnchanged) {
   resetJob("export", items.length);
   updateToast(`准备导出 ${items.length} 条会话`);
@@ -345,6 +376,7 @@ function beginExport(items, format, skipUnchanged) {
     const errors = [];
     try {
       await ensureRoute();
+      const userName = await readUserName();
       const client = makeClient();
       for (const item of items) {
         if (state.cancel) break;
@@ -360,6 +392,7 @@ function beginExport(items, format, skipUnchanged) {
         try {
           const transcript = await readOne(client, item);
           if (!transcript || state.cancel) break;
+          if (userName) transcript.userName = userName;
           transcripts.push(transcript);
           state.exportedIds.push(item.id);
           seen[key] = transcript.updatedAt || item.updatedAt || transcript.exportedAt;
